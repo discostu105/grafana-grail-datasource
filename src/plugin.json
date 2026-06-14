@@ -13,7 +13,8 @@
   "info": {
     "description": "Query Dynatrace Grail with DQL — timeseries, table, log, and event panels from a Dynatrace platform tenant.",
     "author": {
-      "name": "Discostu105"
+      "name": "Discostu105",
+      "url": "https://github.com/discostu105"
     },
     "keywords": ["dynatrace", "dql", "grail", "observability", "metrics"],
     "logos": {

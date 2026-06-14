@@ -6,6 +6,51 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-06-14
+
+### Added
+
+- Visual Query Builder backtick-quotes field, dimension, and metric-key names
+  that aren't plain dotted identifiers (e.g. hyphenated names) so the generated
+  DQL parses instead of failing silently.
+- The builder's operator dropdown shows a description for each operator,
+  clarifying that `matchesValue` targets array/wildcard fields and is not a
+  substring search (use `contains` for that).
+- The derived-fields config editor validates each rule live: an uncompilable
+  regex or an unsafe URL scheme (`javascript:` / `data:` / `vbscript:`) is
+  flagged inline instead of being dropped silently when logs render.
+- Query failures are now classified the same way as the health check —
+  authentication, missing token scopes, rate limiting, and transport/TLS
+  errors get actionable messages and the closest Grafana status code instead
+  of the raw API error string.
+- Unit tests for `DataSource.applyTemplateVariables`, ad-hoc filter collection,
+  and `metricFindQuery`, plus backend tests for query-error classification,
+  status mapping, and the autocomplete response cap.
+
+### Changed
+
+- Pinned `@grafana/runtime` to 12.4.2 so all `@grafana/*` packages share one
+  version (was 13.0.1).
+- Replaced the deprecated `Select` component in the Visual Query Builder with
+  `Combobox`.
+- Added an author URL to `plugin.json` for catalog contact.
+- Deferred plugin signing until the plugin is approved for the Grafana catalog.
+  Signing before a signature level is granted returns HTTP 409, so the release
+  workflow publishes an unsigned `.zip` + `.sha1` for the first submission and
+  keeps the signing token out of the job scope; re-enable `policy_token` after
+  approval. (Supersedes the signing note in 1.13.0.)
+
+### Fixed
+
+- Pinned the release build to Go 1.26.3 — the mage backend build runs with
+  `GOTOOLCHAIN=local` and can't auto-download a newer toolchain.
+- Bounded the autocomplete proxy's response read (5 MiB cap) so a misbehaving
+  or compromised endpoint can't exhaust plugin memory.
+- The `/resources/data-objects` endpoint returns HTTP 500 on a JSON marshal
+  failure instead of shipping an empty body to the frontend.
+- Forced `serialize-javascript` to `>=7.0.5` to clear a HIGH-severity RCE
+  advisory pulled in transitively.
+
 ## [1.13.0] - 2026-05-31
 
 ### Added

@@ -1,5 +1,5 @@
 import { createDataFrame, FieldType } from '@grafana/data';
-import { applyDerivedFields } from './derivedFields';
+import { applyDerivedFields, derivedFieldRegexError, derivedFieldUrlError } from './derivedFields';
 import type { DerivedField } from './types';
 
 function logFrame(bodies: Array<string | null>) {
@@ -69,5 +69,34 @@ describe('applyDerivedFields', () => {
     const link = traceField.config!.links![0] as any;
     expect(link.internal?.datasourceUid).toBe('tempo-uid');
     expect(link.targetBlank).toBe(false);
+  });
+});
+
+describe('derivedFieldRegexError', () => {
+  it('returns undefined for empty input (incomplete rows are dropped on apply)', () => {
+    expect(derivedFieldRegexError('')).toBeUndefined();
+  });
+
+  it('returns undefined for a valid pattern', () => {
+    expect(derivedFieldRegexError('trace[_-]?id=([a-f0-9]+)')).toBeUndefined();
+  });
+
+  it('returns a message for an uncompilable pattern', () => {
+    expect(derivedFieldRegexError('[invalid(')).toBeDefined();
+  });
+});
+
+describe('derivedFieldUrlError', () => {
+  it('accepts http(s), relative, template, and internal-query URLs', () => {
+    expect(derivedFieldUrlError('')).toBeUndefined();
+    expect(derivedFieldUrlError('https://traces/${__value.raw}')).toBeUndefined();
+    expect(derivedFieldUrlError('/explore?trace=${__value.raw}')).toBeUndefined();
+    expect(derivedFieldUrlError('fetch logs | filter trace.id == "${__value.raw}"')).toBeUndefined();
+  });
+
+  it('rejects script-bearing URL schemes', () => {
+    expect(derivedFieldUrlError('javascript:alert(1)')).toBeDefined();
+    expect(derivedFieldUrlError('  JavaScript:alert(1)')).toBeDefined();
+    expect(derivedFieldUrlError('data:text/html,<script>')).toBeDefined();
   });
 });

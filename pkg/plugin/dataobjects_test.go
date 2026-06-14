@@ -31,10 +31,13 @@ func TestDataObjectsCache_TTLExpiry(t *testing.T) {
 }
 
 func TestMarshalDataObjects(t *testing.T) {
-	got := marshalDataObjects([]DataObject{
+	got, err := marshalDataObjects([]DataObject{
 		{Name: "logs", DisplayName: "Logs"},
 		{Name: "spans", DisplayName: "Spans"},
 	})
+	if err != nil {
+		t.Fatalf("marshalDataObjects returned error: %v", err)
+	}
 	var roundTrip []DataObject
 	if err := json.Unmarshal(got, &roundTrip); err != nil {
 		t.Fatalf("response is not valid JSON: %v", err)
