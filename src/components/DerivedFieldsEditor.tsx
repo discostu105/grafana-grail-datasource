@@ -1,6 +1,7 @@
 import React, { ChangeEvent } from 'react';
 import { Button, Field as UiField, Input, Stack } from '@grafana/ui';
 import { DerivedField } from '../types';
+import { derivedFieldRegexError, derivedFieldUrlError } from '../derivedFields';
 
 interface Props {
   value?: DerivedField[];
@@ -28,57 +29,63 @@ export function DerivedFieldsEditor({ value, onChange }: Props) {
         value; <code>{'${__value.raw}'}</code> substitutes it into the URL. Empty rules are dropped.
       </p>
       <Stack direction="column" gap={1}>
-        {rules.map((r, i) => (
-          <Stack key={i} direction="row" gap={1} alignItems="flex-end">
-            <UiField label="Name">
-              <Input
-                width={18}
-                placeholder="TraceID"
-                value={r.name}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => update(i, { name: e.target.value })}
-              />
-            </UiField>
-            <UiField label="Regex">
-              <Input
-                width={28}
-                placeholder="trace[_-]?id=([a-f0-9]+)"
-                value={r.matcherRegex}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => update(i, { matcherRegex: e.target.value })}
-              />
-            </UiField>
-            <UiField label="URL">
-              <Input
-                width={36}
-                placeholder="https://traces/${__value.raw}"
-                value={r.url}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => update(i, { url: e.target.value })}
-              />
-            </UiField>
-            <UiField label="Label (optional)">
-              <Input
-                width={18}
-                placeholder="View trace"
-                value={r.urlDisplayLabel ?? ''}
-                onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                  update(i, { urlDisplayLabel: e.target.value || undefined })
-                }
-              />
-            </UiField>
-            <UiField label="Internal DS UID (optional)">
-              <Input
-                width={20}
-                placeholder="tempo-uid"
-                value={r.datasourceUid ?? ''}
-                onChange={(e: ChangeEvent<HTMLInputElement>) =>
-                  update(i, { datasourceUid: e.target.value || undefined })
-                }
-              />
-            </UiField>
-            <Button variant="destructive" size="sm" onClick={() => remove(i)} icon="trash-alt">
-              Remove
-            </Button>
-          </Stack>
-        ))}
+        {rules.map((r, i) => {
+          const regexErr = derivedFieldRegexError(r.matcherRegex);
+          const urlErr = derivedFieldUrlError(r.url);
+          return (
+            <Stack key={i} direction="row" gap={1} alignItems="flex-start">
+              <UiField label="Name">
+                <Input
+                  width={18}
+                  placeholder="TraceID"
+                  value={r.name}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => update(i, { name: e.target.value })}
+                />
+              </UiField>
+              <UiField label="Regex" invalid={!!regexErr} error={regexErr}>
+                <Input
+                  width={28}
+                  placeholder="trace[_-]?id=([a-f0-9]+)"
+                  value={r.matcherRegex}
+                  invalid={!!regexErr}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => update(i, { matcherRegex: e.target.value })}
+                />
+              </UiField>
+              <UiField label="URL" invalid={!!urlErr} error={urlErr}>
+                <Input
+                  width={36}
+                  placeholder="https://traces/${__value.raw}"
+                  value={r.url}
+                  invalid={!!urlErr}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) => update(i, { url: e.target.value })}
+                />
+              </UiField>
+              <UiField label="Label (optional)">
+                <Input
+                  width={18}
+                  placeholder="View trace"
+                  value={r.urlDisplayLabel ?? ''}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                    update(i, { urlDisplayLabel: e.target.value || undefined })
+                  }
+                />
+              </UiField>
+              <UiField label="Internal DS UID (optional)">
+                <Input
+                  width={20}
+                  placeholder="tempo-uid"
+                  value={r.datasourceUid ?? ''}
+                  onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                    update(i, { datasourceUid: e.target.value || undefined })
+                  }
+                />
+              </UiField>
+              <Button variant="destructive" size="sm" onClick={() => remove(i)} icon="trash-alt">
+                Remove
+              </Button>
+            </Stack>
+          );
+        })}
         <Button variant="secondary" size="sm" icon="plus" onClick={add} style={{ alignSelf: 'flex-start' }}>
           Add derived field
         </Button>

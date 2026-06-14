@@ -79,8 +79,8 @@ func (d *Datasource) listDataObjects(ctx context.Context) ([]DataObject, error) 
 }
 
 // marshalDataObjects renders the response payload for the /data-objects
-// resource endpoint.
-func marshalDataObjects(objs []DataObject) []byte {
-	b, _ := json.Marshal(objs)
-	return b
+// resource endpoint. The error is surfaced so the caller can return a 500
+// rather than shipping an empty body to the frontend.
+func marshalDataObjects(objs []DataObject) ([]byte, error) {
+	return json.Marshal(objs)
 }

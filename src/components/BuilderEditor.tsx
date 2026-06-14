@@ -1,7 +1,17 @@
 import React, { ChangeEvent, useEffect, useMemo, useState } from 'react';
-import { Button, Combobox, Field as UiField, Input, Select, Stack } from '@grafana/ui';
+import { Button, Combobox, Field as UiField, Input, Stack } from '@grafana/ui';
 import type { BuilderState, BuilderFilter, BuilderOperator, BuilderAggFn, BuilderBucket, DataObject } from '../types';
 import { BUILDER_AGG_FNS, BUILDER_BUCKETS, BUILDER_OPERATORS, BUILDER_SOURCES } from '../builder';
+
+// Shown under each operator in the dropdown so users know matchesValue isn't a
+// substring search (the usual surprise) and what each operator maps to in DQL.
+const OPERATOR_DESCRIPTIONS: Record<BuilderOperator, string> = {
+  '==': 'Exact match',
+  '!=': 'Not equal',
+  contains: 'Substring match on string fields',
+  matchesValue:
+    'Array fields (dt.tags) or wildcard patterns like "*prod*"; exact match on plain strings — use contains for substrings',
+};
 
 interface Props {
   value: BuilderState;
@@ -73,7 +83,7 @@ export function BuilderEditor({ value, onChange, loadDataObjects }: Props) {
           />
         </UiField>
         <UiField label="Aggregation">
-          <Select
+          <Combobox
             width={16}
             options={BUILDER_AGG_FNS.map((f) => ({ label: f, value: f }))}
             value={value.aggregation.fn}
@@ -112,7 +122,7 @@ export function BuilderEditor({ value, onChange, loadDataObjects }: Props) {
           )
         )}
         <UiField label="Time bucket" description="Group by binned timestamp">
-          <Select
+          <Combobox
             width={14}
             options={BUILDER_BUCKETS.map((b) => ({ label: b, value: b }))}
             value={value.bucket}
@@ -147,9 +157,9 @@ function FiltersList({ value, onChange }: { value: BuilderFilter[]; onChange: (n
             />
           </UiField>
           <UiField label="Op">
-            <Select
-              width={14}
-              options={BUILDER_OPERATORS.map((o) => ({ label: o, value: o }))}
+            <Combobox
+              width={16}
+              options={BUILDER_OPERATORS.map((o) => ({ label: o, value: o, description: OPERATOR_DESCRIPTIONS[o] }))}
               value={f.operator}
               onChange={(opt) => update(i, { operator: (opt?.value ?? '==') as BuilderOperator })}
             />

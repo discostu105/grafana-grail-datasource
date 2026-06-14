@@ -141,6 +141,36 @@ func TestClassifyHealthError(t *testing.T) {
 	}
 }
 
+func TestClassifyDQLErrorDefaultMessage(t *testing.T) {
+	// An error matching none of the known categories falls through to the
+	// caller-supplied default rather than the health-specific phrasing.
+	got := classifyDQLError("abc.apps.dynatrace.com", errors.New("syntax error near 'fetch'"), "Query failed on abc.apps.dynatrace.com: boom")
+	if !contains(got, "Query failed on") {
+		t.Errorf("classifyDQLError = %q, want the supplied default message", got)
+	}
+}
+
+func TestQueryErrorStatus(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want backend.Status
+	}{
+		{"401 → Unauthorized", httpclient.NewAPIError(401, "Unauthorized", ""), backend.StatusUnauthorized},
+		{"403 → Unauthorized", httpclient.NewAPIError(403, "Forbidden", ""), backend.StatusUnauthorized},
+		{"429 → TooManyRequests", httpclient.NewAPIError(429, "Too Many Requests", ""), backend.StatusTooManyRequests},
+		{"500 → Internal", httpclient.NewAPIError(500, "Server Error", ""), backend.StatusInternal},
+		{"plain error → Internal", errors.New("boom"), backend.StatusInternal},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := queryErrorStatus(tt.err); got != tt.want {
+				t.Errorf("queryErrorStatus = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func contains(s, substr string) bool {
 	for i := 0; i+len(substr) <= len(s); i++ {
 		if s[i:i+len(substr)] == substr {

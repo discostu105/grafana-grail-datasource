@@ -53,7 +53,7 @@ function dqlFromFetch(b: BuilderState): string {
   }
 
   const aggExpr = fetchAggExpr(b.aggregation);
-  const byClause = groupBy.length ? `, by:{${groupBy.join(', ')}}` : '';
+  const byClause = groupBy.length ? `, by:{${groupBy.map(quoteIdent).join(', ')}}` : '';
 
   if (b.bucket === 'none') {
     lines.push(`| summarize ${aggExpr}${byClause}`);
@@ -85,7 +85,7 @@ function dqlFromMetrics(b: BuilderState): string {
   }
 
   const groupBy = b.groupBy.filter(Boolean);
-  const byClause = groupBy.length ? `, by:{${groupBy.join(', ')}}` : '';
+  const byClause = groupBy.length ? `, by:{${groupBy.map(quoteIdent).join(', ')}}` : '';
   // 'auto' and 'none' both mean "let the engine pick" for `timeseries`.
   const interval = b.bucket === 'auto' || b.bucket === 'none' ? '' : `, interval: ${b.bucket}`;
   return `timeseries result = ${aggCall}${interval}${byClause}`;
@@ -95,7 +95,7 @@ function fetchAggExpr(a: BuilderState['aggregation']): string {
   if (a.fn === 'count') {
     return 'cnt = count()';
   }
-  const field = a.field?.trim() || 'duration';
+  const field = quoteIdent(a.field?.trim() || 'duration');
   if (a.fn === 'percentile') {
     return `result = percentile(${field}, 95)`;
   }
@@ -103,24 +103,40 @@ function fetchAggExpr(a: BuilderState['aggregation']): string {
 }
 
 function formatFilter(f: BuilderFilter): string {
+  const field = quoteIdent(f.field);
   const v = escapeDQL(f.value.trim());
   switch (f.operator) {
     case '!=':
-      return `${f.field} != "${v}"`;
+      return `${field} != "${v}"`;
     case 'contains':
       // Substring match on string fields.
-      return `contains(${f.field}, "${v}")`;
+      return `contains(${field}, "${v}")`;
     case 'matchesValue':
       // For array fields (dt.tags) or wildcard patterns ("*prod*").
       // On scalar strings without wildcards it does an exact match,
       // not substring — the UI hint should mention this.
-      return `matchesValue(${f.field}, "${v}")`;
+      return `matchesValue(${field}, "${v}")`;
     case '==':
     default:
-      return `${f.field} == "${v}"`;
+      return `${field} == "${v}"`;
   }
 }
 
 function escapeDQL(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+// DQL identifiers (field / dimension names) are safe to emit bare only when
+// they're dotted paths of [A-Za-z_][A-Za-z0-9_]* segments — e.g. `host.name`,
+// `dt.smartscape.host`. Anything else (hyphens, spaces, leading digits) must be
+// backtick-quoted or the generated DQL won't parse. We quote only when needed
+// so the common case stays readable, and escape any embedded backticks.
+const SAFE_DQL_IDENT = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
+
+function quoteIdent(name: string): string {
+  const n = name.trim();
+  if (n === '' || SAFE_DQL_IDENT.test(n)) {
+    return n;
+  }
+  return `\`${n.replace(/`/g, '\\`')}\``;
 }

@@ -28,6 +28,12 @@ import (
 // taking 429s for fixable reasons.
 const DefaultConcurrency = 8
 
+// maxAutocompleteResponseBytes bounds how much of the autocomplete response we
+// buffer into memory. Suggestion payloads are a few KB in practice; the cap is
+// generous but stops a misbehaving or compromised endpoint from exhausting
+// plugin memory via an unbounded body.
+const maxAutocompleteResponseBytes = 5 << 20 // 5 MiB
+
 type Client struct {
 	handler   *query.Handler
 	tenantURL string
@@ -152,9 +158,14 @@ func (c *Client) Autocomplete(ctx context.Context, body []byte) ([]byte, error) 
 			return nil, err
 		}
 		defer func() { _ = resp.Body.Close() }()
-		out, rerr := io.ReadAll(resp.Body)
+		// Read one byte past the limit so we can tell "exactly at limit" from
+		// "overflowed and silently truncated" (which would yield invalid JSON).
+		out, rerr := io.ReadAll(io.LimitReader(resp.Body, maxAutocompleteResponseBytes+1))
 		if rerr != nil {
 			return nil, rerr
+		}
+		if int64(len(out)) > maxAutocompleteResponseBytes {
+			return nil, fmt.Errorf("autocomplete response exceeds %d bytes", maxAutocompleteResponseBytes)
 		}
 		if resp.StatusCode >= 400 {
 			return nil, &retryAfterError{

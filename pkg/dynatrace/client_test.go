@@ -1,6 +1,10 @@
 package dynatrace
 
 import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -64,5 +68,46 @@ func TestValidateToken(t *testing.T) {
 				t.Fatalf("expected nil error, got %v", err)
 			}
 		})
+	}
+}
+
+func newTestClient(srv *httptest.Server) *Client {
+	return &Client{
+		tenantURL: srv.URL,
+		token:     "tok",
+		http:      srv.Client(),
+		sem:       make(chan struct{}, 1),
+	}
+}
+
+func TestAutocompleteWithinLimit(t *testing.T) {
+	const payload = `{"suggestions":[]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(payload))
+	}))
+	defer srv.Close()
+
+	out, err := newTestClient(srv).Autocomplete(context.Background(), []byte(`{"query":"fetch ","position":6}`))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(out) != payload {
+		t.Fatalf("unexpected body: %s", out)
+	}
+}
+
+func TestAutocompleteRejectsOversizedResponse(t *testing.T) {
+	big := bytes.Repeat([]byte("a"), maxAutocompleteResponseBytes+1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(big)
+	}))
+	defer srv.Close()
+
+	_, err := newTestClient(srv).Autocomplete(context.Background(), []byte(`{}`))
+	if err == nil {
+		t.Fatal("expected error for oversized response, got nil")
+	}
+	if !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }

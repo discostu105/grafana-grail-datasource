@@ -118,4 +118,31 @@ describe('dqlFromBuilder', () => {
     expect(dql.startsWith('smartscapeNodes "HOST"')).toBe(true);
     expect(dql).not.toContain('fetch smartscapeNodes');
   });
+
+  it('backtick-quotes group-by dimensions that are not plain dotted identifiers', () => {
+    const dql = dqlFromBuilder(s({ bucket: 'none', groupBy: ['my-dim', 'service.name'] }));
+    // hyphenated name is quoted; plain dotted name is left bare
+    expect(dql).toContain('by:{`my-dim`, service.name}');
+  });
+
+  it('backtick-quotes aggregation fields that need it', () => {
+    const dql = dqlFromBuilder(s({ source: 'spans', aggregation: { fn: 'avg', field: 'response-time' } }));
+    expect(dql).toContain('avg(`response-time`)');
+  });
+
+  it('backtick-quotes filter field names that need it', () => {
+    const dql = dqlFromBuilder(s({ filters: [{ field: 'weird field', operator: '==', value: 'x' }] }));
+    expect(dql).toContain('`weird field` == "x"');
+  });
+
+  it('leaves plain dotted identifiers unquoted (no needless backticks)', () => {
+    const dql = dqlFromBuilder(
+      s({
+        bucket: 'none',
+        groupBy: ['dt.smartscape.host'],
+        filters: [{ field: 'host.name', operator: '==', value: 'h1' }],
+      })
+    );
+    expect(dql).not.toContain('`');
+  });
 });

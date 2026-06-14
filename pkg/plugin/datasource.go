@@ -34,7 +34,7 @@ const (
 	// pluginVersion is mirrored from package.json / plugin.json. Bump both
 	// together on release; surfaced in the User-Agent so Dynatrace can
 	// correlate plugin traffic.
-	pluginVersion = "1.13.1"
+	pluginVersion = "1.14.0"
 	userAgent     = "discostu105-grail-datasource/" + pluginVersion
 	// healthProbeQuery is a syntactically minimal DQL string used by
 	// CheckHealth's Verify probe. It exercises auth + network without
@@ -147,11 +147,20 @@ func (d *Datasource) CallResource(ctx context.Context, req *backend.CallResource
 				Body:   []byte(err.Error()),
 			})
 		}
+		body, err := marshalDataObjects(objs)
+		if err != nil {
+			log.DefaultLogger.Error("marshal data-objects failed", "err", err)
+			observeDataObjects("error")
+			return sender.Send(&backend.CallResourceResponse{
+				Status: http.StatusInternalServerError,
+				Body:   []byte("failed to encode data objects"),
+			})
+		}
 		observeDataObjects("ok")
 		return sender.Send(&backend.CallResourceResponse{
 			Status:  http.StatusOK,
 			Headers: map[string][]string{"Content-Type": {"application/json"}},
-			Body:    marshalDataObjects(objs),
+			Body:    body,
 		})
 	default:
 		return sender.Send(&backend.CallResourceResponse{
@@ -214,7 +223,8 @@ func (d *Datasource) query(ctx context.Context, q backend.DataQuery) backend.Dat
 	if err != nil {
 		log.DefaultLogger.Warn("dql query failed", "refID", q.RefID, "err", err, "duration", time.Since(start))
 		observeQuery(qm.QueryType, "error", time.Since(start).Seconds())
-		return backend.ErrDataResponse(backend.StatusInternal, err.Error())
+		host := hostOf(d.cfg.TenantURL)
+		return backend.ErrDataResponse(queryErrorStatus(err), classifyDQLError(host, err, fmt.Sprintf("Query failed on %s: %v", host, err)))
 	}
 
 	records := dqlResp.GetRecords()
@@ -279,11 +289,13 @@ func (d *Datasource) CheckHealth(ctx context.Context, _ *backend.CheckHealthRequ
 	return &backend.CheckHealthResult{Status: backend.HealthStatusOk, Message: fmt.Sprintf("Successfully connected to %s", hostOf(d.cfg.TenantURL))}, nil
 }
 
-// classifyHealthError turns a Verify failure into a user-actionable message.
-// Prefers typed httpclient sentinels for status-based classification; falls
-// back to substring matching on transport errors (DNS, TLS) which are not
-// represented as typed errors by the SDK.
-func classifyHealthError(host string, err error) string {
+// classifyDQLError turns a Grail API/transport failure into a user-actionable
+// message. Prefers typed httpclient sentinels for status-based classification;
+// falls back to substring matching on transport errors (DNS, TLS) which are not
+// represented as typed errors by the SDK. defaultMsg is returned when the error
+// matches none of the known categories, letting callers phrase the generic case
+// ("DQL verify failed" for health checks vs. "Query failed" for queries).
+func classifyDQLError(host string, err error, defaultMsg string) string {
 	switch {
 	case errors.Is(err, httpclient.ErrUnauthorized):
 		return fmt.Sprintf("Authentication rejected by %s: %v", host, err)
@@ -302,7 +314,25 @@ func classifyHealthError(host string, err error) string {
 	case strings.Contains(es, "x509"), strings.Contains(es, "tls"):
 		return fmt.Sprintf("TLS error talking to %s: %v", host, err)
 	default:
-		return fmt.Sprintf("DQL verify failed on %s: %v", host, err)
+		return defaultMsg
+	}
+}
+
+// classifyHealthError phrases classifyDQLError for the CheckHealth Verify probe.
+func classifyHealthError(host string, err error) string {
+	return classifyDQLError(host, err, fmt.Sprintf("DQL verify failed on %s: %v", host, err))
+}
+
+// queryErrorStatus maps a Grail failure onto the closest Grafana status so the
+// panel surfaces auth/rate-limit problems distinctly from generic failures.
+func queryErrorStatus(err error) backend.Status {
+	switch {
+	case errors.Is(err, httpclient.ErrUnauthorized), errors.Is(err, httpclient.ErrForbidden):
+		return backend.StatusUnauthorized
+	case errors.Is(err, httpclient.ErrRateLimited):
+		return backend.StatusTooManyRequests
+	default:
+		return backend.StatusInternal
 	}
 }
 
